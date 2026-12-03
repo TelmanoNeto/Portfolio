@@ -130,22 +130,34 @@
     const trilho = caso.dataset.rolagem === 'trava' && caso.parentElement.classList.contains('pin-track') && caso.parentElement;
     let pinTop = 0, extra = 1;
     if (trilho) {
-      const tela = palco.querySelector('.screen');
-      const img = tela && tela.querySelector('img');
       const topo = document.querySelector('.top');
+      // Distância do topo do caso até o elemento (sem contar as translações das revelações)
+      const yNoCaso = (el) => { let y = 0; while (el && el !== caso) { y += el.offsetTop; el = el.offsetParent; } return y; };
       const medir = () => {
         const vh = innerHeight;
         const alturaTopo = topo ? topo.offsetHeight : 0;
         if (desktop.matches) {
-          // Desktop: o caso trava logo abaixo do cabeçalho; se for mais alto que a janela,
-          // trava quando o fim do texto aparece (o aparelho continua preso pelo próprio sticky)
-          pinTop = Math.min(alturaTopo + 16, vh - caso.offsetHeight - 24);
+          // Desktop: o caso trava logo abaixo do cabeçalho
+          const noTopo = alturaTopo + 16;
+          pinTop = noTopo;
+          if (caso.offsetHeight > vh - noTopo) {
+            // Mais alto que a janela: trava quando o fim do texto aparece (o aparelho
+            // continua preso pelo próprio sticky)...
+            const pelaBase = vh - caso.offsetHeight - 24;
+            // ...desde que o cabeçalho cubra o título inteiro. Se o corte cairia no meio
+            // do título, trava abaixo do cabeçalho e o fim do texto espera a rolagem seguir.
+            const sum = caso.querySelector('.case-sum');
+            const fimDoTitulo = sum ? yNoCaso(sum) + sum.offsetHeight : 0;
+            if (alturaTopo - pelaBase > fimDoTitulo + 12) pinTop = pelaBase;
+          }
         } else {
           // Celular: o aparelho fica centralizado na janela, com o fim do texto acima dele
           const centroPalco = palco.getBoundingClientRect().top - caso.getBoundingClientRect().top + palco.offsetHeight / 2;
           pinTop = Math.min(alturaTopo + 16, vh / 2 - centroPalco + alturaTopo / 2);
         }
         pinTop = Math.round(pinTop);
+        const tela = [...palco.querySelectorAll('.screen')].find((t) => t.offsetParent);
+        const img = tela && tela.querySelector('img');
         // Cerca de 1,25 px de rolagem para cada px que a tela anda
         extra = Math.max(200, Math.round(((img ? img.offsetHeight : 0) - (tela ? tela.clientHeight : 0)) * 1.25));
         trilho.style.setProperty('--pin-top', pinTop + 'px');
@@ -155,7 +167,7 @@
       trilho.classList.add('is-pin');
       medir();
       addEventListener('resize', medir);
-      if (img && !img.complete) img.addEventListener('load', medir, { once: true });
+      palco.querySelectorAll('img').forEach((img) => { if (!img.complete) img.addEventListener('load', medir, { once: true }); });
       if (document.fonts) document.fonts.ready.then(medir);
     }
     tarefas.push(() => {
@@ -163,6 +175,8 @@
       let p;
       if (trilho) {
         p = clamp((pinTop - trilho.getBoundingClientRect().top) / extra);
+        // Enquanto trava, a barra de WhatsApp do celular sai da frente do aparelho
+        caso.classList.toggle('travado', p > 0 && p < 1);
         // Travou: o que ainda não entrou (perto da borda de baixo) aparece de uma vez
         if (p > 0 && !caso.dataset.revelado) {
           caso.dataset.revelado = '1';
